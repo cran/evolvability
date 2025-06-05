@@ -11,19 +11,19 @@ set.seed(999)
 tree <- ape::rtree(n = 20)
 tree <- ape::chronopl(tree, lambda = 1, age.min = 2)
 
-## ---- eval=TRUE---------------------------------------------------------------
+## ----eval=TRUE----------------------------------------------------------------
 ape::is.ultrametric(tree)
 
-## ---- eval=TRUE---------------------------------------------------------------
+## ----eval=TRUE----------------------------------------------------------------
 tree$edge.length <- tree$edge.length/diag(ape::vcv(tree))[1]
 
-## ---- eval = TRUE-------------------------------------------------------------
+## ----eval = TRUE--------------------------------------------------------------
 plot(tree)
 
 ## -----------------------------------------------------------------------------
 sim_data <- simulate_rate(tree, startv_x=0, sigma_x=0.25, a=1, b=1, model = "predictor_BM")
 
-## ---- fig.width=7-------------------------------------------------------------
+## ----fig.width=7--------------------------------------------------------------
 par(mfrow = c(1,3))
 plot(sim_data) # defaults to response = "rate_y" 
 plot(sim_data, response = "y")
@@ -44,20 +44,20 @@ bootout <- rate_gls_boot(gls_mod, n = 5, silent = TRUE)
 ## -----------------------------------------------------------------------------
 round(bootout$summary, 3)
 
-## ---- fig.height=5, fig.width=5-----------------------------------------------
+## ----fig.height=5, fig.width=5------------------------------------------------
 plot(gls_mod, scale = "VAR", ylab = expression(y^2), xlab = "x*")
 
-## ---- fig.height=5, fig.width=5-----------------------------------------------
+## ----fig.height=5, fig.width=5------------------------------------------------
 plot(gls_mod, ylab = "|y|", xlab = "x*") # with the default: scale = "SD"
 
-## ---- fig.height=5, fig.width=5-----------------------------------------------
+## ----fig.height=5, fig.width=5------------------------------------------------
 plot(gls_mod$data$x_original, gls_mod$data$x, xlab = "x", ylab = "x*")
 
 ## -----------------------------------------------------------------------------
 set.seed(703) 
 sim_data <- simulate_rate(tree, startv_x=1, sigma_x=1, a=1, b=1, model = "predictor_gBM")
 
-## ---- fig.width=7-------------------------------------------------------------
+## ----fig.width=7--------------------------------------------------------------
 par(mfrow = c(1,3))
 plot(sim_data) # defaults to response = "rate_y" 
 plot(sim_data, response = "y")
@@ -76,13 +76,13 @@ round(gls_mod$param, 3)
 bootout <- rate_gls_boot(gls_mod, n = 5, silent = TRUE)
 round(bootout$summary, 3)
 
-## ---- fig.height=5, fig.width=5-----------------------------------------------
+## ----fig.height=5, fig.width=5------------------------------------------------
 plot(gls_mod, scale = "VAR", ylab = expression(y^2), xlab = "x*")
 
-## ---- fig.height=5, fig.width=5-----------------------------------------------
+## ----fig.height=5, fig.width=5------------------------------------------------
 plot(gls_mod, ylab = "|y|", xlab = "x*") # with the default: scale = "SD"
 
-## ---- fig.height=5, fig.width=5-----------------------------------------------
+## ----fig.height=5, fig.width=5------------------------------------------------
 plot(gls_mod$data$x_original, gls_mod$data$x, xlab = "x", ylab = "x*")
 
 ## -----------------------------------------------------------------------------
@@ -102,16 +102,16 @@ round(gls_mod$param, 3)
 bootout <- rate_gls_boot(gls_mod, n = 5, useLFO = FALSE, silent = TRUE) 
 round(bootout$summary, 3)
 
-## ---- fig.height=5, fig.width=5-----------------------------------------------
+## ----fig.height=5, fig.width=5------------------------------------------------
 plot(gls_mod, scale = "VAR", ylab = expression(y^2), xlab = "x*")
 
-## ---- fig.height=5, fig.width=5-----------------------------------------------
+## ----fig.height=5, fig.width=5------------------------------------------------
 plot(gls_mod, ylab = "|y|", xlab = "x*") # with the default scale == "SD"
 
-## ---- fig.height=5, fig.width=5-----------------------------------------------
+## ----fig.height=5, fig.width=5------------------------------------------------
 plot(gls_mod$data$x_original, gls_mod$data$x, xlab = "x", ylab = "x*")
 
-## ---- fig.height=5, fig.width=5-----------------------------------------------
+## ----fig.height=5, fig.width=5------------------------------------------------
 # First, extract the relevant parameters:
 a <- gls_mod$param["a",1]
 b <- gls_mod$param["b",1]

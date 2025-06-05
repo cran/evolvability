@@ -1,7 +1,7 @@
 Package: evolvability
 Type: Package
 Title: Calculation of Evolvability Parameters
-Version: 2.0.0
+Version: 2.0.1
 Authors@R: person("Geir H.", "Bolstad", email = "geir.bolstad@nina.no",
                   role = c("aut", "cre"))
 Description: Provides tools for calculating evolvability parameters from estimated G-matrices as defined 
@@ -11,13 +11,13 @@ Description: Provides tools for calculating evolvability parameters from estimat
     released with Bolstad et al. (2014) <doi:10.1098/rstb.2013.0255>, which contains some examples of use.
 License: GPL (>= 2)
 Imports: coda, Matrix, ape, lme4, stats
-RoxygenNote: 7.1.2
+RoxygenNote: 7.2.3
 Encoding: UTF-8
 Suggests: knitr, rmarkdown
 VignetteBuilder: knitr
 NeedsCompilation: no
-Packaged: 2021-12-08 18:11:30 UTC; geir.bolstad
+Packaged: 2025-06-05 13:18:23 UTC; geir.bolstad
 Author: Geir H. Bolstad [aut, cre]
 Maintainer: Geir H. Bolstad <geir.bolstad@nina.no>
 Repository: CRAN
-Date/Publication: 2021-12-08 23:00:12 UTC
+Date/Publication: 2025-06-05 13:30:02 UTC
