@@ -16,7 +16,10 @@ posterior distribution of a matrix in the slot \code{VCV} of a object of
 class \code{MCMCglmm} is by default on this form.}
 
 \item{Beta_mcmc}{A posterior distribution of a unit length selection gradient
-where iterations are given row wise.}
+where iterations are given row wise. A warning is issued if any gradient's
+Euclidean length differs from one by more than
+\code{sqrt(.Machine$double.eps)} or is not finite. Gradients are not
+automatically normalized.}
 
 \item{post.dist}{logical: should the posterior distribution of the evolvability
  parameters be saved.
@@ -33,6 +36,16 @@ where iterations are given row wise.}
 \code{evolvabilityBetaMCMC2} calculates (unconditional) evolvability (e),
 respondability (r), conditional evolvability (c), autonomy (a) and
 integration (i) along a selection gradient estimate with uncertainty.
+}
+\details{
+An error is given if any draw in \code{G_mcmc} is not symmetric. If
+  \code{solve(G)} fails for a posterior draw because the matrix is
+  singular or computationally singular, a warning is issued. Conditional
+  evolvability, autonomy and integration are \code{NA} for that draw, and
+  their posterior summaries are \code{NA}; the other results are still
+  calculated. A warning is also issued if draws are not positive definite
+  (they have negative eigenvalues); the results are then still calculated
+  but may not be meaningful for those draws.
 }
 \examples{
 {

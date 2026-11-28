@@ -14,9 +14,19 @@
 #'   posterior distribution of a matrix in the slot \code{VCV} of a object of
 #'   class \code{MCMCglmm} is by default on this form.
 #' @param Beta either a vector or a matrix of unit length selection gradients
-#'   stacked column wise.
+#'   stacked column wise. A warning is issued if any gradient's Euclidean
+#'   length differs from one by more than \code{sqrt(.Machine$double.eps)} or
+#'   is not finite. Gradients are not automatically normalized.
 #' @param post.dist logical: should the posterior distribution of the
 #'   evolvability parameters be saved.
+#' @details An error is given if any draw in \code{G_mcmc} is not symmetric. If
+#'   \code{solve(G)} fails for a posterior draw because the matrix is
+#'   singular or computationally singular, a warning is issued. Conditional
+#'   evolvability, autonomy and integration are \code{NA} for that draw, and
+#'   their posterior summaries are \code{NA}; the other results are still
+#'   calculated. A warning is also issued if draws are not positive definite
+#'   (they have negative eigenvalues); the results are then still calculated
+#'   but may not be meaningful for those draws.
 #' @return An object of \code{class} \code{'evolvabilityBetaMCMC'}, which is a
 #'   list with the following components:
 #' \tabular{llllll}{
@@ -68,37 +78,49 @@
 #' @importFrom stats median
 #' @export
 evolvabilityBetaMCMC <- function(G_mcmc, Beta, post.dist = FALSE) {
-  X1 <- t(apply(G_mcmc, 1, 
-                function(G) {
-                    G <- matrix(G, ncol = sqrt(length(G)))
-                    eB <- diag(t(Beta) %*% G %*% Beta)
-                    rB <- sqrt(diag(t(Beta) %*% (G %*% G) %*% Beta))
-                    cB <- 1 / diag(t(Beta) %*% solve(G) %*% Beta)
-                    aB <- cB / eB
-                    iB <- 1 - aB
-                    c(eB = eB, rB = rB, cB = cB, aB = aB, iB = iB)
-                    }
-                )
-          )
+  check_beta_length(Beta)
+  Beta <- cbind(Beta)
+  if (nrow(Beta) != check_g_mcmc(G_mcmc)) {
+    stop("Beta must have as many rows as the dimension of G.", call. = FALSE)
+  }
   n <- ncol(Beta)
-  X2 <- list(eB = X1[, 1:n], 
-             rB = X1[, (n + 1):(2 * n)], 
-             cB = X1[, (2 * n + 1):(3 *n)], 
-             aB = X1[, (3 * n + 1):(4 * n)], 
-             iB = X1[, (4 * n + 1):(5 * n)]
+  X1 <- t(apply(G_mcmc, 1, function(G) {
+    G <- matrix(G, ncol = sqrt(length(G)))
+    p <- beta_parameters(G, Beta)
+    c(eB = p$e, rB = p$r, cB = p$c, aB = p$a, iB = p$i,
+      failed_solve = p$failed, not_pd = p$not_pd)
+  }))
+  failed <- X1[, 5 * n + 1] == 1
+  not_pd <- X1[, 5 * n + 2] == 1
+  X1 <- X1[, seq_len(5 * n), drop = FALSE]
+  warn_not_invertible(failed)
+  warn_not_positive_definite(not_pd)
+  X2 <- list(eB = X1[, 1:n, drop = FALSE],
+             rB = X1[, (n + 1):(2 * n), drop = FALSE],
+             cB = X1[, (2 * n + 1):(3 * n), drop = FALSE],
+             aB = X1[, (3 * n + 1):(4 * n), drop = FALSE],
+             iB = X1[, (4 * n + 1):(5 * n), drop = FALSE]
              )
   X_summary <- cbind(sapply(X2, function(x) apply(x, 1, mean)))
   colnames(X_summary) <- c("e_mean", "r_mean", "c_mean", "a_mean", "i_mean")
-  X <- lapply(X2, function(x){
-                    rbind(median = apply(x, 2, median), 
-                          t(coda::HPDinterval(coda::mcmc(x)))
-                         )
-                   }
-              )
+  X <- lapply(seq_along(X2), function(i) {
+    x <- X2[[i]]
+    if (any(failed) && i >= 3) {
+      t(summarize_posterior_with_failed_draws(x, rep(TRUE, ncol(x))))
+    } else {
+      rbind(median = apply(x, 2, median), t(coda::HPDinterval(coda::mcmc(x))))
+    }
+  })
+  names(X) <- names(X2)
   X$Beta <- Beta
-  X$summary <- rbind(median = apply(X_summary, 2, median), 
-                     t(coda::HPDinterval(coda::mcmc(X_summary)))
-                     )
+  X$summary <- if (any(failed)) {
+    t(summarize_posterior_with_failed_draws(
+      X_summary, c(FALSE, FALSE, TRUE, TRUE, TRUE)
+    ))
+  } else {
+    rbind(median = apply(X_summary, 2, median),
+          t(coda::HPDinterval(coda::mcmc(X_summary))))
+  }
   X$call <- match.call()
   class(X) <- "evolvabilityBetaMCMC"
   X2$summary <- X_summary
@@ -147,11 +169,17 @@ summary.evolvabilityBetaMCMC <- function(object, ...) {
   X <- list()
   X$call <- object$call
   X$Averages <- object$summary
-  X$Minimum <- sapply(object[1:5], function(x) x[, which(x[1, ] == min(x[1, ]))])
-  colnames(X$Minimum) <- paste(colnames(X$Min), "_min", sep = "")
-  X$Maximum <- sapply(object[1:5], function(x) x[, which(x[1, ] == max(x[1, ]))])
-  colnames(X$Maximum) <- paste(colnames(X$Max), "_max", sep = "")
-  class(X) <- "summary.evolavbilityBetaMCMC"
+  X$Minimum <- sapply(object[1:5], function(x) {
+    if (anyNA(x[1, ])) rep(NA_real_, nrow(x)) else
+      x[, which.min(x[1, ])]
+  })
+  colnames(X$Minimum) <- paste(colnames(X$Minimum), "_min", sep = "")
+  X$Maximum <- sapply(object[1:5], function(x) {
+    if (anyNA(x[1, ])) rep(NA_real_, nrow(x)) else
+      x[, which.max(x[1, ])]
+  })
+  colnames(X$Maximum) <- paste(colnames(X$Maximum), "_max", sep = "")
+  class(X) <- "summary.evolvabilityBetaMCMC"
   X
 }
 
@@ -159,7 +187,7 @@ summary.evolvabilityBetaMCMC <- function(object, ...) {
 print.summary.evolvabilityBetaMCMC <- function(x, ...) {
   cat("Call:\n")
   print(x$call)
-  cat("\nAverage:\n")
+  cat("\nAverage values over all selection gradients, \n presented as posterior medians and 95% HPD intervals:\n")
   print(x$Averages)
   cat("\nMinimum (the direction with the lowest posterior median):\n")
   print(x$Minimum)

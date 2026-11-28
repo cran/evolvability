@@ -5,7 +5,7 @@
 #' integration (i) of a additive-genetic variance matrix using the approximation
 #' formulas described in Hansen and Houle (2008, 2009).
 #'
-#' @param G A variance matrix (must be symmetric and positive definite).
+#' @param G A symmetric variance matrix (see Details).
 #' @param means An optional vector of trait means, for mean standardization.
 #' @details The equations for calculating the evolvability parameters are
 #'   approximations, except for the minimum, maximum and unconditional
@@ -13,11 +13,17 @@
 #'   dimensionality of the G-matrix, with higher bias for few dimensions (see
 #'   Hansen and Houle 2008). For low dimensional G-matrices, we recommend
 #'   estimating the averages of the evolvability parameters using
-#'   \code{evolavbilityBetaMCMC} over many random selection gradients (
+#'   \code{evolvabilityBetaMCMC} over many random selection gradients (
 #'   \code{randomBeta}). The maximum and minimum evolvability, which
 #'   are also the maximum and minimum respondability and conditional
 #'   evolvability, equals the largest and smallest eigenvalue of the G-matrix,
-#'   respectively.
+#'   respectively. \code{G} must be symmetric, otherwise an error is given. If
+#'   \code{solve(G)} fails because the matrix is singular or computationally
+#'   singular, a warning is issued, the conditional evolvability, autonomy and
+#'   integration are \code{NA}, and the other parameters are still calculated.
+#'   A warning is also issued if \code{G} is not positive definite (it has
+#'   negative eigenvalues); the parameters are then still calculated but may
+#'   not be meaningful.
 #' @return A vector with the following components:
 #' \tabular{llllll}{
 #' \code{e_mean} \tab\tab\tab\tab The average (unconditional) evolvability. \cr
@@ -40,29 +46,8 @@
 #' @importFrom stats var
 #' @export
 evolvabilityMeans <- function(G, means = 1) {
-  if (any(G[upper.tri(G)] != G[t(lower.tri(G))])) {
-    stop("G is not symmetric.")
-  }
-  if (means[1] == 1) {
-    means <- rep(1, nrow(G))
-  }
-  G <- G / (means %*% t(means))
-  e_mean <- mean(eigen(G)$values)
-  e_max <- max(eigen(G)$values)
-  e_min <- min(eigen(G)$values)
-  VAR <- function(x) sum((x - mean(x))^2)/length(x)
-  Heig <- 1 / mean(1 / eigen(G)$values)
-  Ieig <- VAR(eigen(G)$values) / (mean(eigen(G)$values))^2
-  Ieig2 <- VAR(eigen(G)$values^2) / (mean(eigen(G)$values^2))^2
-  Iinveig <- VAR(1 / eigen(G)$values) / (mean(1 / eigen(G)$values))^2
-  k <- nrow(G)
-  c_mean <- Heig * (1 + (2 * Iinveig) / (k + 2))
-  r_mean <- sqrt(mean(eigen(G)$values^2)) * (1 - (Ieig2 / (4 * (k + 2))))
-  a_mean <- (Heig / e_mean) * 
-      (1 + 2 * (Ieig + Iinveig - 1 + (Heig / e_mean) + 
-           2 * Ieig * Iinveig / (k + 2)) / (k + 2)
-       )
-  i_mean <- 1 - a_mean
-  return(c(e_mean = e_mean, e_min = e_min, e_max = e_max, c_mean = c_mean, 
-           r_mean = r_mean, a_mean = a_mean, i_mean = i_mean))
+  est <- mean_evolvability(standardize_g(G, means))
+  warn_not_invertible(est$singular)
+  warn_not_positive_definite(est$not_pd)
+  est$estimates
 }

@@ -1,7 +1,7 @@
 #' Calculate posterior distribution of average evolvability parameters of a
 #' G-matrix
 #'
-#' \code{evolvabilityMeans} calculates the average (unconditional) evolvability
+#' \code{evolvabilityMeansMCMC} calculates the average (unconditional) evolvability
 #' (e), respondability (r), conditional evolvability (c), autonomy (a) and
 #' integration (i) given the posterior distribution of a additive-genetic
 #' variance matrix using the approximation formulas described in Hansen and
@@ -19,11 +19,18 @@
 #'   dimensionality of the G-matrix, with higher bias for few dimensions (see
 #'   Hansen and Houle 2008). For low dimensional G-matrices, we recommend
 #'   estimating the averages of the evolvability parameters using
-#'   \code{evolavbilityBetaMCMC} over many random selection gradients (
+#'   \code{evolvabilityBetaMCMC} over many random selection gradients (
 #'   \code{randomBeta}). The maximum and minimum evolvability, which
 #'   are also the maximum and minimum respondability and conditional
 #'   evolvability, equals the largest and smallest eigenvalue of the G-matrix,
-#'   respectively.
+#'   respectively. An error is given if any draw of \code{G_mcmc} is not
+#'   symmetric. If \code{solve(G)} fails for a draw because the matrix is
+#'   singular or computationally singular, a warning is issued, and the
+#'   conditional evolvability, autonomy and integration are \code{NA} for that
+#'   draw and in their posterior summaries; the other parameters are still
+#'   calculated. A warning is also issued if draws are not positive definite
+#'   (they have negative eigenvalues); the parameters are then still calculated
+#'   but may not be meaningful for those draws.
 #' @return An object of \code{class} \code{'evolvabilityMeansMCMC'}, which is a
 #'   list with the following components:
 #' \tabular{llllll}{
@@ -62,30 +69,23 @@
 #' @importFrom stats median var
 #' @export
 evolvabilityMeansMCMC <- function(G_mcmc) {
+  check_g_mcmc(G_mcmc)
   X <- list()
-  VAR <- function(x) sum((x - mean(x))^2)/length(x)
-  X$post.dist <- t(apply(G_mcmc, 1, function(G) {
-    G <- matrix(G, ncol = sqrt(length(G)))
-    e_mean <- mean(eigen(G)$values)
-    e_max <- max(eigen(G)$values)
-    e_min <- min(eigen(G)$values)
-    Heig <- 1 / mean(1 / eigen(G)$values)
-    Ieig <- VAR(eigen(G)$values) / (mean(eigen(G)$values))^2
-    Ieig2 <- VAR(eigen(G)$values^2) / (mean(eigen(G)$values^2))^2
-    Iinveig <- VAR(1 / eigen(G)$values) / (mean(1 / eigen(G)$values))^2
-    k <- nrow(G)
-    c_mean <- Heig * (1 + (2 * Iinveig) / (k + 2))
-    r_mean <- sqrt(mean(eigen(G)$values^2)) * (1 - (Ieig2 / (4 * (k + 2))))
-    a_mean <- (Heig / e_mean) * 
-        (1 + 2 * (Ieig + Iinveig - 1 + (Heig / e_mean) + 2 *
-         Ieig * Iinveig / (k + 2)) / (k + 2))
-    i_mean <- 1 - a_mean
-    return(c(e_mean = e_mean, e_min = e_min, e_max = e_max, r_mean = r_mean, 
-      c_mean = c_mean,a_mean = a_mean, i_mean = i_mean))
-  }))
-  X$post.dist <- coda::as.mcmc(X$post.dist)
-  X$post.medians <- cbind(median = apply(X$post.dist, 2, median), 
-                          coda::HPDinterval(X$post.dist))
+  results <- apply(G_mcmc, 1, function(G) {
+    est <- mean_evolvability(matrix(G, ncol = sqrt(length(G))))
+    c(est$estimates[c("e_mean", "e_min", "e_max", "r_mean", "c_mean", "a_mean",
+                      "i_mean")],
+      singular = est$singular, not_pd = est$not_pd)
+  })
+  results <- t(results)
+  failed <- results[, "singular"] == 1
+  warn_not_invertible(failed)
+  warn_not_positive_definite(results[, "not_pd"] == 1)
+  X$post.dist <- coda::as.mcmc(results[, seq_len(7), drop = FALSE])
+  conditional <- c("c_mean", "a_mean", "i_mean")
+  X$post.medians <- summarize_posterior_with_failed_draws(
+    X$post.dist, invalid = any(failed) & colnames(X$post.dist) %in% conditional
+  )
   X$call <- match.call()
   class(X) <- "evolvabilityMeansMCMC"
   X
@@ -95,6 +95,6 @@ evolvabilityMeansMCMC <- function(G_mcmc) {
 print.evolvabilityMeansMCMC <- function(x, ...) {
   cat("Call:\n")
   print(x$call)
-  cat("\nPosterior means and 95% HPD intervals:\n")
+  cat("\nPosterior medians and 95% HPD intervals:\n")
   print(x$post.medians)
 }
